@@ -324,7 +324,8 @@ func (c *Conversation) doMsgNew(c2v common.Cmd2Value) {
 				if ok {
 					log.ZInfo(ctx, "have message", "msg", msg)
 					if existingMsg.Seq == 0 {
-						if !isConversationUpdate {
+						// NSP: silent edit events must stay visible to history on the sender.
+						if !isConversationUpdate && !isNspSilent(msg) {
 							msg.Status = constant.MsgStatusFiltered
 						}
 						updateMessage = append(updateMessage, converter.MsgStructToLocalChatLog(msg))
@@ -353,6 +354,9 @@ func (c *Conversation) doMsgNew(c2v common.Cmd2Value) {
 							log.ZDebug(ctx, "updateConversation msg", "message", v, "conversation", lc)
 							c.updateConversation(&lc, conversationSet)
 						}
+						newMessages = append(newMessages, msg)
+					} else if isNspSilent(msg) {
+						// NSP: deliver silent events to an open chat without touching the conversation.
 						newMessages = append(newMessages, msg)
 					}
 					if isHistory {
@@ -388,6 +392,9 @@ func (c *Conversation) doMsgNew(c2v common.Cmd2Value) {
 					}
 					if isConversationUpdate {
 						c.updateConversation(&lc, conversationSet)
+						newMessages = append(newMessages, msg)
+					} else if isNspSilent(msg) {
+						// NSP: deliver silent events to an open chat without touching the conversation.
 						newMessages = append(newMessages, msg)
 					}
 					if isHistory {

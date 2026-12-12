@@ -168,9 +168,30 @@ func (c *Conversation) updateMsgStatusAndTriggerConversation(ctx context.Context
 	if err != nil {
 		log.ZWarn(ctx, "send message delete sending message error", err)
 	}
+	if isNspSilent(s) {
+		return
+	}
 	lc.LatestMsg = utils.StructToJsonString(s)
 	lc.LatestMsgSendTime = sendTime
 	_ = common.DispatchUpdateConversation(ctx, common.UpdateConNode{ConID: lc.ConversationID, Action: constant.AddConOrUpLatMsg, Args: *lc}, c.ConversationEventQueue())
+}
+
+// nspSilentExtension marks an NSP custom message (e.g. a message edit) that
+// must not raise unread counts, update the conversation list or send a push.
+const nspSilentExtension = "nsp_silent"
+
+func isNspSilent(s *sdk_struct.MsgStruct) bool {
+	return s.ContentType == constant.Custom && s.CustomElem != nil && s.CustomElem.Extension == nspSilentExtension
+}
+
+func applyNspSilentOptions(s *sdk_struct.MsgStruct, options map[string]bool) {
+	if !isNspSilent(s) {
+		return
+	}
+	utils.SetSwitchFromOptions(options, constant.IsUnreadCount, false)
+	utils.SetSwitchFromOptions(options, constant.IsConversationUpdate, false)
+	utils.SetSwitchFromOptions(options, constant.IsSenderConversationUpdate, false)
+	utils.SetSwitchFromOptions(options, constant.IsOfflinePush, false)
 }
 
 func (c *Conversation) fileName(ftype string, id string) string {
@@ -291,6 +312,7 @@ func (c *Conversation) sendMessage(ctx context.Context, s *sdk_struct.MsgStruct,
 	if err != nil {
 		return nil, err
 	}
+	applyNspSilentOptions(s, options)
 	callback, ok := ctx.Value(ccontext.CtxCallback).(open_im_sdk_callback.SendMsgCallBack)
 	if !ok {
 		return nil, sdkerrs.ErrSdkInternal.WrapMsg("context not found SendMsgCallBack")
@@ -325,9 +347,11 @@ func (c *Conversation) sendMessage(ctx context.Context, s *sdk_struct.MsgStruct,
 				}
 			}
 		}
-		lc.LatestMsg = utils.StructToJsonString(s)
-		log.ZDebug(ctx, "send message come here", "conversion", *lc)
-		_ = common.DispatchUpdateConversation(ctx, common.UpdateConNode{ConID: lc.ConversationID, Action: constant.AddConOrUpLatMsg, Args: *lc}, c.ConversationEventQueue())
+		if !isNspSilent(s) {
+			lc.LatestMsg = utils.StructToJsonString(s)
+			log.ZDebug(ctx, "send message come here", "conversion", *lc)
+			_ = common.DispatchUpdateConversation(ctx, common.UpdateConNode{ConID: lc.ConversationID, Action: constant.AddConOrUpLatMsg, Args: *lc}, c.ConversationEventQueue())
+		}
 	}
 
 	var delFile []string
@@ -559,6 +583,7 @@ func (c *Conversation) sendMessageNotOss(ctx context.Context, s *sdk_struct.MsgS
 	if err != nil {
 		return nil, err
 	}
+	applyNspSilentOptions(s, options)
 	callback, ok := ctx.Value(ccontext.CtxCallback).(open_im_sdk_callback.SendMsgCallBack)
 	if !ok {
 		return nil, sdkerrs.ErrSdkInternal.WrapMsg("context not found SendMsgCallBack")

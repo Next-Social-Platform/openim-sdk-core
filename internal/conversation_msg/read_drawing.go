@@ -277,6 +277,22 @@ func (c *Conversation) doReadDrawing(ctx context.Context, msg *sdkws.MsgData) er
 			var messageReceiptResp = []*sdk_struct.MessageReceipt{{UserID: tips.MarkAsReadUserID, MsgIDList: successMsgIDs,
 				SessionType: conversation.ConversationType, ReadTime: msg.SendTime}}
 			c.msgListener().OnRecvC2CReadReceipt(utils.StructToJsonString(messageReceiptResp))
+		} else if conversation.ConversationType == constant.ReadGroupChatType {
+			// NSP: бүлэг чатын «хэн уншсан». Сервер (open-im-server nsp_group_read.go) зөвхөн эдгээр
+			// мессежийн илгээгчид, онлайн үед л явуулдаг. Локал DB-г өөрчлөхгүй — апп тоогоо өөрөө
+			// (get_group_read_counts) татаж, энэ event-ээр realtime нэмнэ.
+			var ownMsgIDs []string
+			for _, message := range messages {
+				if message.SendID == c.loginUserID {
+					ownMsgIDs = append(ownMsgIDs, message.ClientMsgID)
+				}
+			}
+			if len(ownMsgIDs) > 0 {
+				var messageReceiptResp = []*sdk_struct.MessageReceipt{{GroupID: conversation.GroupID,
+					UserID: tips.MarkAsReadUserID, MsgIDList: ownMsgIDs,
+					SessionType: conversation.ConversationType, ReadTime: msg.SendTime}}
+				c.msgListener().OnRecvC2CReadReceipt(utils.StructToJsonString(messageReceiptResp))
+			}
 		}
 	} else {
 		return c.doUnreadCount(ctx, conversation, tips.HasReadSeq, tips.Seqs)
