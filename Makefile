@@ -211,6 +211,12 @@ ANDROID_NDK_HOME ?= $(shell ls -d $(ANDROID_HOME)/ndk/* 2>/dev/null | sort -V | 
 ANDROID_API ?= 21
 FLUTTER_AAR_DIR := $(FLUTTER_SDK_DIR)/android/libs/io/openim/core-sdk/0.0.1
 FLUTTER_IOS_FRAMEWORK_DIR := $(FLUTTER_SDK_DIR)/ios/Framework
+FLUTTER_MACOS_FRAMEWORK_DIR := $(FLUTTER_SDK_DIR)/macos/Framework
+# gomobile нь -target=macos-д доод хувилбар тавьдаггүй (build хийсэн машины SDK-ийн хувилбар болдог).
+# CGO_CFLAGS-ийг gomobile дарж бичдэг тул CGO_CPPFLAGS-аар өгнө (Go-ийн build cache-ийн түлхүүрт
+# ордог; зөвхөн MACOSX_DEPLOYMENT_TARGET өгвөл хуучин cache-тэй объект дахин ашиглагдана).
+# Go 1.25-ийн доод шаардлага macOS 12.
+MACOS_MIN_VERSION ?= 12.0
 # gomobile bind rewrites go.mod/go.sum (go version, deps); keep the originals
 # and gomobile needs golang.org/x/mobile in the module, so add it (matching the installed gomobile) only for the build
 GOMOBILE_VERSION = $(shell go version -m $(GOMOBILE) 2>/dev/null | awk '$$1=="mod"{print $$3}')
@@ -245,6 +251,18 @@ flutter-ios: gomobile-install
 	rm -rf $(FLUTTER_IOS_FRAMEWORK_DIR)/OpenIMCore.xcframework
 	cp -R $(MOBILE_BUILD_DIR)/ios/OpenIMCore.xcframework $(FLUTTER_IOS_FRAMEWORK_DIR)/
 	@echo "===========> Copied xcframework to $(FLUTTER_IOS_FRAMEWORK_DIR)/OpenIMCore.xcframework"
+
+## flutter-macos: Build the macOS xcframework (desktop) and copy it into the Flutter SDK
+.PHONY: flutter-macos
+flutter-macos: gomobile-install
+	rm -rf $(MOBILE_BUILD_DIR)/macos
+	mkdir -p $(MOBILE_BUILD_DIR)/macos
+	$(GOMOBILE_KEEP_GOMOD) PATH=$(GOBIN_DIR):$$PATH MACOSX_DEPLOYMENT_TARGET=$(MACOS_MIN_VERSION) CGO_CPPFLAGS=-mmacosx-version-min=$(MACOS_MIN_VERSION) $(GOMOBILE) bind -v -trimpath -ldflags="-s -w" -target=macos \
+		-o $(MOBILE_BUILD_DIR)/macos/OpenIMCore.xcframework ./open_im_sdk/ ./open_im_sdk_callback/
+	mkdir -p $(FLUTTER_MACOS_FRAMEWORK_DIR)
+	rm -rf $(FLUTTER_MACOS_FRAMEWORK_DIR)/OpenIMCore.xcframework
+	cp -R $(MOBILE_BUILD_DIR)/macos/OpenIMCore.xcframework $(FLUTTER_MACOS_FRAMEWORK_DIR)/
+	@echo "===========> Copied xcframework to $(FLUTTER_MACOS_FRAMEWORK_DIR)/OpenIMCore.xcframework"
 
 ## flutter: Build iOS and Android SDKs and copy them into the Flutter SDK
 .PHONY: flutter
