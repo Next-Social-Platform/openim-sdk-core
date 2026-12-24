@@ -264,6 +264,21 @@ flutter-macos: gomobile-install
 	cp -R $(MOBILE_BUILD_DIR)/macos/OpenIMCore.xcframework $(FLUTTER_MACOS_FRAMEWORK_DIR)/
 	@echo "===========> Copied xcframework to $(FLUTTER_MACOS_FRAMEWORK_DIR)/OpenIMCore.xcframework"
 
+## flutter-windows: Build the Windows DLL (desktop, ./ffi c-shared) and copy it into the Flutter SDK
+# gomobile нь Windows desktop-ийг дэмждэггүй тул ./ffi (C export) -ийг c-shared болгож, Flutter тал FFI-аар дуудна.
+# Windows дээр make/bash-гүй бол: scripts/build_windows.ps1. macOS/Linux-оос cross-build: brew install mingw-w64.
+WINDOWS_CC ?= x86_64-w64-mingw32-gcc
+FLUTTER_WINDOWS_LIB_DIR := $(FLUTTER_SDK_DIR)/windows/libs
+.PHONY: flutter-windows
+flutter-windows:
+	mkdir -p $(MOBILE_BUILD_DIR)/windows
+	cp go.mod go.sum $(MOBILE_BUILD_DIR)/ && trap 'cp $(MOBILE_BUILD_DIR)/go.mod $(MOBILE_BUILD_DIR)/go.sum .' EXIT && \
+		CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC=$(WINDOWS_CC) go build -mod=mod -trimpath -buildmode=c-shared \
+		-ldflags "-s -w -extldflags=-static" -o $(MOBILE_BUILD_DIR)/windows/openim_sdk_ffi.dll ./ffi
+	mkdir -p $(FLUTTER_WINDOWS_LIB_DIR)
+	cp $(MOBILE_BUILD_DIR)/windows/openim_sdk_ffi.dll $(FLUTTER_WINDOWS_LIB_DIR)/
+	@echo "===========> Copied DLL to $(FLUTTER_WINDOWS_LIB_DIR)/openim_sdk_ffi.dll"
+
 ## flutter: Build iOS and Android SDKs and copy them into the Flutter SDK
 .PHONY: flutter
 flutter: flutter-android flutter-ios

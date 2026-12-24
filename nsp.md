@@ -5,6 +5,7 @@
 
 1. [Message reaction](#1-message-reaction)
 2. [Flutter SDK-д зориулсан build](#2-flutter-sdk-д-зориулсан-build-makefile)
+3. [Windows desktop (`ffi/`, `openim_sdk_ffi.dll`)](#3-windows-desktop-ffi-openim_sdk_ffidll)
 
 ---
 
@@ -257,3 +258,38 @@ Upstream-ийн эдгээр target хэвээр байгаа. Гэхдээ Flut
 | `Android NDK not found` | SDK Manager-ээс NDK суулгах, эсвэл `ANDROID_NDK_HOME=...` зааж өгөх |
 | `gomobile bind requires golang.org/x/mobile` | `gomobile`-ийг Makefile-аас гадуур ажиллуулсан. `make flutter*` ашиглах |
 | `missing go.sum entry` | `go.mod` / `go.sum` бохирдсон: `git checkout -- go.mod go.sum` |
+
+---
+
+## 3. Windows desktop (`ffi/`, `openim_sdk_ffi.dll`)
+
+`gomobile` нь Windows desktop-ийг дэмждэггүй. Иймээс `ffi/` (package `main`) нь SDK-г C export-той shared library
+болгож гаргана; `open-im-sdk-flutter`-ийн Windows хувилбар үүнийг Dart FFI-аар дуудна (C++ plugin байхгүй).
+
+| Команд | Хаана | Үр дүн |
+|--------|-------|--------|
+| `powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1` | Windows (make/bash шаардахгүй) | `build/mobile/windows/openim_sdk_ffi.dll` → `open-im-sdk-flutter/windows/libs/` |
+| `make flutter-windows` | macOS/Linux (`brew install mingw-w64`), эсвэл `WINDOWS_CC=gcc`-тэй Windows | мөн адил |
+
+Шаардлага: Go, MinGW-w64 gcc (cgo — `go-sqlite3`). Windows дээр `winget install BrechtSanders.WinLibs.POSIX.UCRT`.
+`-extldflags=-static` тул DLL нь зөвхөн `KERNEL32` + UCRT-ээс хамаарна (хэрэглэгчийн машинд MinGW runtime хэрэггүй).
+
+C API (`ffi/main.go`) — бүгд UTF-8 JSON мөр:
+
+```c
+void OpenIMSetCallback(void (*cb)(char *json)); // хариу ба listener event; аль ч thread-ээс дуудагдана
+void OpenIMInvoke(char *request);               // {"id":1,"method":"login","args":{...}}
+void OpenIMFree(char *p);                       // callback-д ирсэн мөрийг чөлөөлөх
+```
+
+- Хариу: `{"id":1,"data":...}` эсвэл `{"id":1,"errCode":"10001","errMsg":"..."}`; үл мэдэгдэх method бол
+  `errCode: "notImplemented"`.
+- Listener event: `{"method":"conversationListener","type":"onConversationChanged","data":...}`.
+- Method-ийн нэр, аргумент, event-ийн хэлбэр нь Flutter plugin-ий iOS/macOS (Swift) хувилбартай **яг ижил**
+  (`ffi/dispatch.go`, `ffi/listeners.go`). Plugin-д шинэ method нэмбэл Swift/Kotlin-ийн хажуугаар `dispatch.go`-д мөн нэмнэ.
+- Repo дахь `go.sum` дутуу (`golang.org/x/net`-ийн h1 байхгүй) тул build нь `-mod=mod` ашиглаад `go.mod` / `go.sum`-ыг
+  `flutter-*` target-уудын адил буцааж сэргээдэг.
+- **Анхаар (Go 1.25+, Windows):** Go runtime эхлэхдээ процессын stdout / stderr нь overlapped pipe байвал өөрийн
+  IOCP-д бүртгэж `FILE_SKIP_SET_EVENT_ON_HANDLE` тавьдаг — host процессын өөрийн `WriteFile` (жиш: Flutter-ийн `print`)
+  дараа нь үүрд гацна. Иймээс host нь DLL-ийг ачаалж эхний экспортолсон функц буцтал std handle-ийг түр `NUL` болгох
+  ёстой (`open-im-sdk-flutter/lib/src/ffi/ffi_method_channel.dart`). Үр дагавар: core-ийн stdout лог гарахгүй.
