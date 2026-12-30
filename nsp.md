@@ -293,3 +293,9 @@ void OpenIMFree(char *p);                       // callback-д ирсэн мөр
   IOCP-д бүртгэж `FILE_SKIP_SET_EVENT_ON_HANDLE` тавьдаг — host процессын өөрийн `WriteFile` (жиш: Flutter-ийн `print`)
   дараа нь үүрд гацна. Иймээс host нь DLL-ийг ачаалж эхний экспортолсон функц буцтал std handle-ийг түр `NUL` болгох
   ёстой (`open-im-sdk-flutter/lib/src/ffi/ffi_method_channel.dart`). Үр дагавар: core-ийн stdout лог гарахгүй.
+
+### Linux (`libopenim_sdk_ffi.so`)
+
+Мөн тэр `ffi/`-г Linux дээр `make flutter-linux FLUTTER_SDK_DIR=../open-im-sdk-flutter`-ээр build хийж
+`open-im-sdk-flutter/linux/libs/` руу хуулна (Go, gcc). `-Bsymbolic`: дотоод sqlite3 нь системийн `libsqlite3`-тай
+холилдохгүй. glibc-ийн доод хувилбар нь build хийсэн машинаас хамаарна (Ubuntu 22.04 → 2.34).

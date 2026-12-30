@@ -279,6 +279,23 @@ flutter-windows:
 	cp $(MOBILE_BUILD_DIR)/windows/openim_sdk_ffi.dll $(FLUTTER_WINDOWS_LIB_DIR)/
 	@echo "===========> Copied DLL to $(FLUTTER_WINDOWS_LIB_DIR)/openim_sdk_ffi.dll"
 
+## flutter-linux: Build the Linux shared library (desktop, ./ffi c-shared) and copy it into the Flutter SDK
+# Windows-тэй адил ./ffi-г c-shared болгоно. Linux дээр ажиллуулна (gcc, cgo). glibc-ийн доод хувилбар нь build
+# хийсэн машиных байдаг тул гаргах хувилбарыг дэмжих хамгийн хуучин distro дээр build хийнэ.
+# -Bsymbolic: дотоод sqlite3 нь GTK-ийн ачаалсан системийн libsqlite3-тай холилдохгүй.
+LINUX_CC ?= gcc
+LINUX_ARCH ?= amd64
+FLUTTER_LINUX_LIB_DIR := $(FLUTTER_SDK_DIR)/linux/libs
+.PHONY: flutter-linux
+flutter-linux:
+	mkdir -p $(MOBILE_BUILD_DIR)/linux
+	cp go.mod go.sum $(MOBILE_BUILD_DIR)/ && trap 'cp $(MOBILE_BUILD_DIR)/go.mod $(MOBILE_BUILD_DIR)/go.sum .' EXIT && \
+		CGO_ENABLED=1 GOOS=linux GOARCH=$(LINUX_ARCH) CC=$(LINUX_CC) go build -mod=mod -trimpath -buildmode=c-shared \
+		-ldflags "-s -w -extldflags=-Wl,-Bsymbolic" -o $(MOBILE_BUILD_DIR)/linux/libopenim_sdk_ffi.so ./ffi
+	mkdir -p $(FLUTTER_LINUX_LIB_DIR)
+	cp $(MOBILE_BUILD_DIR)/linux/libopenim_sdk_ffi.so $(FLUTTER_LINUX_LIB_DIR)/
+	@echo "===========> Copied .so to $(FLUTTER_LINUX_LIB_DIR)/libopenim_sdk_ffi.so"
+
 ## flutter: Build iOS and Android SDKs and copy them into the Flutter SDK
 .PHONY: flutter
 flutter: flutter-android flutter-ios
